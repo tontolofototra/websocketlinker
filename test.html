@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>WebSocketLinker test client</title>
+    <style>
+      :root { color-scheme: dark; font: 15px/1.5 system-ui, sans-serif; background: #10151d; color: #e7edf5; }
+      * { box-sizing: border-box; }
+      body { max-width: 880px; margin: 0 auto; padding: 28px 18px; }
+      h1 { margin-top: 0; font-size: 24px; }
+      p, label { color: #b7c1ce; }
+      .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+      label { display: grid; gap: 6px; margin: 12px 0; font-size: 13px; }
+      input, textarea { width: 100%; padding: 10px; border: 1px solid #354153; border-radius: 7px; background: #0a0f16; color: #f0f4f9; font: inherit; }
+      textarea { min-height: 120px; resize: vertical; font-family: ui-monospace, monospace; }
+      button { padding: 9px 13px; border: 1px solid #49634f; border-radius: 7px; background: #193322; color: #d7ffe2; cursor: pointer; }
+      button:disabled { opacity: .5; cursor: default; }
+      .row { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
+      #status { color: #b7c1ce; }
+      pre { min-height: 160px; max-height: 380px; overflow: auto; padding: 12px; border: 1px solid #283343; border-radius: 8px; background: #090d13; white-space: pre-wrap; overflow-wrap: anywhere; }
+      code { color: #b7f7c7; }
+    </style>
+  </head>
+  <body>
+    <h1>WebSocketLinker test client</h1>
+    <p>Open this page in two browser tabs. Connect both, subscribe to the same ID, then send from either tab.</p>
+    <label for="url">WebSocket URL
+      <input id="url" value="ws://localhost:8080/ws" autocomplete="url">
+    </label>
+    <div class="row">
+      <button id="connect" type="button">Connect</button>
+      <button id="disconnect" type="button" disabled>Disconnect</button>
+      <span id="status" role="status">Disconnected</span>
+    </div>
+    <div class="grid">
+      <section>
+        <h2>Subscribe</h2>
+        <label for="subscribe-id">Channel ID
+          <input id="subscribe-id" value="geo" maxlength="128">
+        </label>
+        <button id="subscribe" type="button" disabled>Subscribe to ID</button>
+      </section>
+      <section>
+        <h2>Send</h2>
+        <label for="send-id">Channel ID
+          <input id="send-id" value="geo" maxlength="128">
+        </label>
+        <label for="data">Data (sent as a string unless JSON mode is selected)
+          <textarea id="data" placeholder="Long text or JSON"></textarea>
+        </label>
+        <label class="row"><input id="json-mode" type="checkbox" style="width:auto"> Parse data as JSON</label>
+        <button id="send" type="button" disabled>Send to ID</button>
+      </section>
+    </div>
+    <h2>Incoming events</h2>
+    <pre id="log" aria-live="polite"></pre>
+    <script>
+      const status = document.getElementById("status");
+      const log = document.getElementById("log");
+      const connectButton = document.getElementById("connect");
+      const disconnectButton = document.getElementById("disconnect");
+      const subscribeButton = document.getElementById("subscribe");
+      const sendButton = document.getElementById("send");
+      let socket;
+
+      function writeLog(value) {
+        log.textContent += `${new Date().toLocaleTimeString()} ${JSON.stringify(value)}\n`;
+        log.scrollTop = log.scrollHeight;
+      }
+
+      function setConnected(connected) {
+        connectButton.disabled = connected;
+        disconnectButton.disabled = !connected;
+        subscribeButton.disabled = !connected;
+        sendButton.disabled = !connected;
+      }
+
+      connectButton.addEventListener("click", () => {
+        try {
+          socket = new WebSocket(document.getElementById("url").value.trim());
+          status.textContent = "Connecting…";
+          socket.addEventListener("open", () => {
+            status.textContent = "Connected";
+            setConnected(true);
+          });
+          socket.addEventListener("message", (event) => {
+            try {
+              writeLog(JSON.parse(event.data));
+            } catch {
+              writeLog(event.data);
+            }
+          });
+          socket.addEventListener("error", () => {
+            status.textContent = "Connection error";
+          });
+          socket.addEventListener("close", () => {
+            status.textContent = "Disconnected";
+            setConnected(false);
+          });
+        } catch (error) {
+          status.textContent = error.message;
+        }
+      });
+
+      disconnectButton.addEventListener("click", () => socket?.close());
+      subscribeButton.addEventListener("click", () => {
+        const id = document.getElementById("subscribe-id").value;
+        socket.send(JSON.stringify({ action: "subscribe", id }));
+      });
+      sendButton.addEventListener("click", () => {
+        const id = document.getElementById("send-id").value;
+        const text = document.getElementById("data").value;
+        let data = text;
+        if (document.getElementById("json-mode").checked) {
+          try {
+            data = JSON.parse(text);
+          } catch (error) {
+            status.textContent = `Invalid JSON data: ${error.message}`;
+            return;
+          }
+        }
+        socket.send(JSON.stringify({ action: "send", id, data }));
+      });
+    </script>
+  </body>
+</html>
